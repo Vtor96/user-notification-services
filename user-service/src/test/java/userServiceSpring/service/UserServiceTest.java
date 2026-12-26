@@ -9,6 +9,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import userServiceSpring.client.NotificationClient;
+import userServiceSpring.kafka.NotificationProducer;
 import userServiceSpring.dto.UserRequestDto;
 import userServiceSpring.dto.UserResponseDto;
 import userServiceSpring.exception.EmailAlreadyExistsException;
@@ -28,6 +30,12 @@ class UserServiceTest {
 
     @Mock
     private UserRepository userRepository;
+
+    @Mock
+    private NotificationProducer notificationProducer;
+
+    @Mock
+    private NotificationClient notificationClient;
 
     @InjectMocks
     private UserService userService;
@@ -91,8 +99,8 @@ class UserServiceTest {
 
         List<UserResponseDto> result = userService.getAll();
 
-        assertThat(userService.getAll()).hasSize(1);
-        assertThat(userService.getAll().get(0).id()).isEqualTo(1L);
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).id()).isEqualTo(1L);
     }
 
     @Test
@@ -136,20 +144,22 @@ class UserServiceTest {
     @Test
     @DisplayName("delete: существующий пользователь удаляется")
     void delete_existingUser_deletes() {
-        when(userRepository.existsById(1L)).thenReturn(true);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
 
         userService.delete(1L);
 
-        verify(userRepository).deleteById(1L);
+        verify(userRepository).delete(user);
+        verify(notificationClient).sendDeletionNotification("ivan@mail.ru");
     }
 
     @Test
-    @DisplayName("delete: несуществующий id — UserNotFoundException, delete не вызывается")
+    @DisplayName("delete: несуществующий id — UserNotFoundException, ничего не удаляется")
     void delete_missingUser_throws() {
-        when(userRepository.existsById(99L)).thenReturn(false);
+        when(userRepository.findById(99L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> userService.delete(99L))
                 .isInstanceOf(UserNotFoundException.class);
-        verify(userRepository, never()).deleteById(any());
+        verify(userRepository, never()).delete(any());
+        verifyNoInteractions(notificationClient);
     }
 }

@@ -3,10 +3,13 @@ package userServiceSpring.service;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import userServiceSpring.client.NotificationClient;
 import userServiceSpring.dto.UserRequestDto;
 import userServiceSpring.dto.UserResponseDto;
+import userServiceSpring.event.UserEvent;
 import userServiceSpring.exception.EmailAlreadyExistsException;
 import userServiceSpring.exception.UserNotFoundException;
+import userServiceSpring.kafka.NotificationProducer;
 import userServiceSpring.model.User;
 import userServiceSpring.repository.UserRepository;
 
@@ -16,9 +19,15 @@ import java.util.List;
 public class UserService {
 
     private final UserRepository userRepository;
+    private final NotificationProducer notificationProducer;
+    private final NotificationClient notificationClient;
 
-    public UserService(UserRepository userRepository) {
+    public UserService(UserRepository userRepository,
+                       NotificationProducer notificationProducer,
+                       NotificationClient notificationClient) {
         this.userRepository = userRepository;
+        this.notificationProducer = notificationProducer;
+        this.notificationClient = notificationClient;
     }
 
     @Transactional
@@ -26,8 +35,9 @@ public class UserService {
         if (userRepository.existsByEmail(dto.email())) {
             throw new EmailAlreadyExistsException(dto.email());
         }
-        User user = new User(dto.name(), dto.email(), dto.age());
-        return UserResponseDto.from(userRepository.save(user));
+        User user = userRepository.save(new User(dto.name(), dto.email(), dto.age()));
+        notificationProducer.send(UserEvent.created(user.getEmail()));
+        return UserResponseDto.from(user);
     }
 
     @Transactional(readOnly = true)
@@ -59,9 +69,9 @@ public class UserService {
 
     @Transactional
     public void delete(Long id) {
-        if (!userRepository.existsById(id)) {
-            throw new UserNotFoundException(id);
-        }
-        userRepository.deleteById(id);
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new UserNotFoundException(id));
+        userRepository.delete(user);
+        notificationClient.sendDeletionNotification(user.getEmail());
     }
 }

@@ -26,8 +26,10 @@ public class UserController {
     @PostMapping
     public ResponseEntity<UserResponseDto> create(@Valid @RequestBody UserRequestDto dto) {
         UserResponseDto created = userService.create(dto);
-        return ResponseEntity.created(
-                        UriComponentsBuilder.fromPath("/api/users/{id}").build(created.id()))
+        return ResponseEntity
+                .created(UriComponentsBuilder.fromPath("/api/users/{id}")
+                        .buildAndExpand(created.id())
+                        .toUri())
                 .body(created);
     }
 
